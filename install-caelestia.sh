@@ -22,6 +22,9 @@ while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
 # 1. Подготовка системы и установка пакетов из apt
 info "Шаг 1: Обновление системы и установка пакетов apt..."
 sudo apt update
+sudo apt upgrade -y
+
+# Ставим композитор, Quickshell и библиотеки Qt6 / C++ (без конфликтующего libsdl2-dev)
 sudo apt install -y \
   hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
   quickshell git cmake ninja-build meson build-essential pkg-config curl unzip \
@@ -29,12 +32,16 @@ sudo apt install -y \
   qt6-shader-baker qt6-shadertools-dev qt6-multimedia-dev libqt6multimedia6 \
   libqt6svg6 qt6-image-formats-plugins \
   libiniparser-dev libfftw3-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
-  libsdl2-dev libwayland-dev wayland-protocols libjemalloc-dev libxcb1-dev \
-  libdrm-dev libqalculate-dev libaubio-dev libsensors-dev \
+  libwayland-dev wayland-protocols libjemalloc-dev libxcb1-dev \
+  libdrm-dev libqalculate-dev libaubio-dev libsensors-dev
+
+# Ставим системные утилиты, шрифты и Rust
+sudo apt install -y \
   ddcutil brightnessctl network-manager lm-sensors power-profiles-daemon \
   python3-pip python3-gi gir1.2-gtk-3.0 grim slurp wl-clipboard cliphist \
   fuzzel libnotify-bin libxml2-utils jq foot thunar firefox \
   fonts-material-design-icons-iconfont cargo rustc
+
 
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
