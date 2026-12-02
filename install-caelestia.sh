@@ -33,7 +33,7 @@ sudo apt install -y \
   libdrm-dev libqalculate-dev libaubio-dev libsensors-dev \
   ddcutil brightnessctl network-manager lm-sensors power-profiles-daemon \
   python3-pip python3-gi gir1.2-gtk-3.0 grim slurp wl-clipboard cliphist \
-  fuzzel libnotify-bin libxml2-utils jq foot thunar firefox fonts-rubik \
+  fuzzel libnotify-bin libxml2-utils jq foot thunar firefox \
   fonts-material-design-icons-iconfont cargo rustc
 
 TMP_DIR=$(mktemp -d)
@@ -85,6 +85,10 @@ unzip -oq "$TMP_DIR/CascadiaCode.zip" "*.ttf" -d ~/.local/share/fonts/CascadiaCo
 git clone --depth 1 --filter=blob:none --sparse "https://github.com/google/material-design-icons.git" "$TMP_DIR/mdi"
 git -C "$TMP_DIR/mdi" sparse-checkout set variablefont
 cp "$TMP_DIR/mdi/variablefont/MaterialSymbolsRounded"*.ttf ~/.local/share/fonts/MaterialSymbols/MaterialSymbolsRounded.ttf
+
+# Rubik (из официального репозитория Google Fonts)
+git clone --depth 1 "https://github.com/googlefonts/rubik.git" "$TMP_DIR/rubik"
+find "$TMP_DIR/rubik/fonts/variable" -name "*.ttf" -exec cp {} ~/.local/share/fonts/Rubik/ \;
 
 fc-cache -fv > /dev/null
 
