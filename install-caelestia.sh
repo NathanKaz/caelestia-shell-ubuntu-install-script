@@ -1,20 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Цвета для вывода
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-info() {
-    echo -e "${BLUE}[INFO]${NC} $1"
-}
+info() { echo -e "${BLUE}[INFO]${NC} $1"; }
+success() { echo -e "${GREEN}[OK]${NC} $1"; }
 
-success() {
-    echo -e "${GREEN}[OK]${NC} $1"
-}
-
-# Проверка, что скрипт не запущен от root
 if [ "$EUID" -eq 0 ]; then
     echo "Ошибка: Не запускайте этот скрипт через sudo или от имени root. Запустите от обычного пользователя."
     exit 1
@@ -22,6 +15,9 @@ fi
 
 info "Запрос прав sudo для установки системных пакетов..."
 sudo -v
+
+# Поддерживаем сессию sudo активной до завершения скрипта
+while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
 
 # 1. Подготовка системы и установка пакетов из apt
 info "Шаг 1: Обновление системы и установка пакетов apt..."
@@ -40,20 +36,19 @@ sudo apt install -y \
   fuzzel libnotify-bin libxml2-utils jq foot thunar firefox fonts-rubik \
   fonts-material-design-icons-iconfont cargo rustc
 
-# Создаём временную директорию и настраиваем её автоочистку при выходе
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 # 2. Сборка зависимостей из исходников
 info "Шаг 2А: Сборка и установка libcava..."
-git clone https://github.com/LukashonakV/cava.git "$TMP_DIR/libcava"
+git clone "https://github.com/LukashonakV/cava.git" "$TMP_DIR/libcava"
 meson setup "$TMP_DIR/libcava/build" "$TMP_DIR/libcava" --prefix=/usr --libdir=lib/x86_64-linux-gnu
 ninja -C "$TMP_DIR/libcava/build"
 sudo ninja -C "$TMP_DIR/libcava/build" install
 sudo ldconfig
 
 info "Шаг 2Б: Сборка и установка QML-модуля M3Shapes..."
-git clone https://github.com/soramanew/m3shapes.git "$TMP_DIR/qt6-m3shapes"
+git clone "https://github.com/soramanew/m3shapes.git" "$TMP_DIR/qt6-m3shapes"
 cmake -S "$TMP_DIR/qt6-m3shapes" -B "$TMP_DIR/qt6-m3shapes/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr \
@@ -65,7 +60,7 @@ sudo ldconfig
 info "Шаг 2В: Сборка и установка Caelestia Shell..."
 rm -rf ~/.config/quickshell/caelestia
 mkdir -p ~/.config/quickshell
-git clone https://github.com/caelestia-dots/shell.git ~/.config/quickshell/caelestia
+git clone "https://github.com/caelestia-dots/shell.git" ~/.config/quickshell/caelestia
 
 cmake -S ~/.config/quickshell/caelestia -B ~/.config/quickshell/caelestia/build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
@@ -79,23 +74,27 @@ sudo cmake --install ~/.config/quickshell/caelestia/build
 sudo chown -R "$USER:$USER" ~/.config/quickshell/caelestia
 sudo ldconfig
 
-# 3. Установка шрифтов (автоматизировано)
-info "Шаг 3: Загрузка и установка шрифтов (Cascadia Code Nerd Font)..."
-mkdir -p ~/.local/share/fonts
+# 3. Установка шрифтов (Cascadia Code Nerd Font + Material Symbols Rounded)
+info "Шаг 3: Загрузка и установка шрифтов..."
+mkdir -p ~/.local/share/fonts/CascadiaCode ~/.local/share/fonts/MaterialSymbols
 
-# Cascadia Code Nerd Font (берём последний релиз)
-curl -fL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/CascadiaCode.zip" -o "$TMP_DIR/CascadiaCode.zip"
+curl -fL --retry 3 "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/CascadiaCode.zip" -o "$TMP_DIR/CascadiaCode.zip"
 unzip -oq "$TMP_DIR/CascadiaCode.zip" "*.ttf" -d ~/.local/share/fonts/CascadiaCode
+
+# Дополнительно ставим актуальный Material Symbols Rounded (нужен для Caelestia)
+git clone --depth 1 --filter=blob:none --sparse "https://github.com/google/material-design-icons.git" "$TMP_DIR/mdi"
+git -C "$TMP_DIR/mdi" sparse-checkout set variablefont
+cp "$TMP_DIR/mdi/variablefont/MaterialSymbolsRounded"*.ttf ~/.local/share/fonts/MaterialSymbols/MaterialSymbolsRounded.ttf
 
 fc-cache -fv > /dev/null
 
 # 4. Установка caelestia-cli и Dart Sass
 info "Шаг 4: Установка caelestia-cli и Dart Sass..."
-git clone https://github.com/caelestia-dots/cli.git "$TMP_DIR/caelestia-cli"
+git clone "https://github.com/caelestia-dots/cli.git" "$TMP_DIR/caelestia-cli"
 pip install --user "$TMP_DIR/caelestia-cli" --break-system-packages
 sudo ln -sf ~/.local/bin/caelestia /usr/local/bin/caelestia
 
-curl -fL "https://github.com/sass/dart-sass/releases/download/1.108.2/dart-sass-1.108.2-linux-x64.tar.gz" -o "$TMP_DIR/dart-sass.tar.gz"
+curl -fL --retry 3 "https://github.com/sass/dart-sass/releases/download/1.108.2/dart-sass-1.108.2-linux-x64.tar.gz" -o "$TMP_DIR/dart-sass.tar.gz"
 sudo rm -rf /opt/dart-sass
 sudo tar -xzf "$TMP_DIR/dart-sass.tar.gz" -C /opt/
 sudo ln -sf /opt/dart-sass/sass /usr/local/bin/sass
@@ -109,15 +108,19 @@ if [ -d ~/.config/hypr ]; then
     mv ~/.config/hypr ~/.config/hypr.bak."$(date +%s)"
 fi
 
-git clone https://github.com/caelestia-dots/caelestia.git "$TMP_DIR/caelestia-dots"
+git clone "https://github.com/caelestia-dots/caelestia.git" "$TMP_DIR/caelestia-dots"
 
-mkdir -p ~/.config/hypr ~/.config/foot ~/.config/fish ~/.config/btop ~/.config/fastfetch ~/.config/caelestia
-cp -r "$TMP_DIR/caelestia-dots/hypr/." ~/.config/hypr/
-cp -r "$TMP_DIR/caelestia-dots/foot/." ~/.config/foot/
-cp -r "$TMP_DIR/caelestia-dots/fish/." ~/.config/fish/
-cp -r "$TMP_DIR/caelestia-dots/btop/." ~/.config/btop/
-cp -r "$TMP_DIR/caelestia-dots/fastfetch/." ~/.config/fastfetch/
-cp "$TMP_DIR/caelestia-dots/starship.toml" ~/.config/starship.toml
+mkdir -p ~/.config/hypr ~/.config/caelestia
+for dir in hypr foot fish btop fastfetch; do
+    if [ -d "$TMP_DIR/caelestia-dots/$dir" ]; then
+        mkdir -p "$HOME/.config/$dir"
+        cp -r "$TMP_DIR/caelestia-dots/$dir/." "$HOME/.config/$dir/"
+    fi
+done
+
+if [ -f "$TMP_DIR/caelestia-dots/starship.toml" ]; then
+    cp "$TMP_DIR/caelestia-dots/starship.toml" ~/.config/starship.toml
+fi
 
 cat << 'EOF' > ~/.config/caelestia/hypr-vars.lua
 return {
